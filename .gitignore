@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pdf
+*.csv
+!reports/metrics.csv
+*.zip
+*.env
+.venv/
+.streamlit/secrets.toml
+data/
