@@ -26,3 +26,25 @@ def clean(text):
 
 def tokens(text):
     return [lemma(w) for w in WORD.findall(clean(text).lower()) if w not in STOP]
+
+
+INVISIBLE = str.maketrans('', '', '\u200b\u00ad')
+DOTNET = re.compile(r'(asp|vb)\.net[.,;:!?)]*', re.I)
+RESUME_WORD = re.compile(
+    r'(?<!\w)(?:c\+\+|c#|\.net|a\+|p&l|r&d|pl/sql|b2b|b2c|3d|2d|401k|w-2|'
+    r'1099|k-12|html5|css3|db2|as400|iso\s?\d{4})(?!\w)|' + WORD.pattern
+)
+
+
+def _strip_contact(match):
+    # Preserve standalone framework names while filtering emails and URLs.
+    framework = DOTNET.fullmatch(match.group())
+    return f' {framework[1]} .net ' if framework else ' '
+
+
+def resume_tokens(text):
+    """Mirror the local SVM tokenizer using the compact WordNet noun index."""
+    cleaned = PII.sub(_strip_contact, text.translate(INVISIBLE))
+    words = RESUME_WORD.findall(' '.join(cleaned.lower().split()))
+    return [lemma(w) if w.isalpha() else w.replace(' ', '')
+            for w in words if w not in STOP]

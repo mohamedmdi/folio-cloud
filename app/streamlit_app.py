@@ -19,7 +19,7 @@ ROOT = APP.parent
 SVM = "Calibrated SVM"
 TUNED = "Fine-tuned MiniLM"
 FROZEN = "Frozen MiniLM"
-VIEW_VERSION = 5
+VIEW_VERSION = 6
 sys.path.insert(0, str(ROOT))
 st.set_page_config(page_title="Folio · Resume lab", page_icon="📄", layout="wide")
 st.html(APP / "style.css")
@@ -34,12 +34,12 @@ st.html("""
 
 
 @st.cache_resource(show_spinner="Preparing the three CPU models…")
-def load():
+def load(svm_timestamp):
     from src.demo import models
     return models()
 
 
-pipe, pairs = load()
+pipe, pairs = load((ROOT / "models/svm.joblib").stat().st_mtime_ns)
 from src.demo import SAMPLES, DEMO, sample_result
 from src.explain import explain_svm, contribution_percentages, highlight
 from src.predict_nn import predict_document, term_deltas
@@ -99,9 +99,6 @@ def landing():
 
 def score(data, variant, bar):
     text = data["text"]
-    if "classic" not in data:
-        bar.progress(40, text="Running the calibrated SVM…")
-        data["classic"] = (SVM, pipe.classes_, explain_svm(pipe, text))
     if data.get("sample"):
         data["neural"][variant] = sample_result(data["sample"], variant, pipe)
         return
@@ -148,18 +145,23 @@ def analyze(name, content, variant):
         with st.spinner("Preparing the comparison…", show_time=True):
             sample = SAMPLES[name] if content is None else None
             if sample:
-                text = json.loads((DEMO/(sample+".json")).read_text(encoding="utf-8"))["text"]
+                raw = json.loads((DEMO/(sample+".json")).read_text(encoding="utf-8"))["text"]
                 pages = 1
             else:
                 try:
-                    text = clean(extract(content, on_page=page))
+                    raw = extract(content, on_page=page)
                 except PDFReadError as exc:
                     return str(exc)
+            text = clean(raw)
             if not text:
                 return "No readable text found. Try a clearer scan or a text-based PDF."
-            if len(text) > 40000:
+            if len(raw) > 40000:
                 return "This demo accepts up to 40,000 extracted characters. Choose a shorter PDF."
+            bar.progress(40, text="Running the calibrated SVM…")
+            # The SVM filters contacts itself so ASP.NET and VB.NET survive.
+            # Keep only the original MiniLM cleaning path in session text.
             data = {
+                "classic": (SVM, pipe.classes_, explain_svm(pipe, raw)),
                 "view_version": VIEW_VERSION, "text": text, "neural": {}, "predictions": {}, "sample":sample,
                 "name": name, "pages": pages, "scanned": scanned, "words": len(text.split()),
             }
